@@ -232,8 +232,8 @@ class ConcurrencyTest < Test::Unit::TestCase
 
     manifest = YAML.safe_load_file(harness.manifest_path)
     assert_equal 1, manifest.fetch("version")
-    assert_equal Digest::SHA256.file(harness.source_path).hexdigest,
-      manifest.fetch("sources").fetch(harness.source_path)
+    source = Pathname.new(harness.source_path).realpath.relative_path_from(Rails.root.realpath)
+    assert_equal Digest::SHA256.file(harness.source_path).hexdigest, manifest.fetch("sources").fetch(source.to_s)
     assert_equal Digest::SHA256.file(harness.fixture_path).hexdigest,
       manifest.fetch("fixtures").fetch(File.basename(harness.fixture_path))
   end

@@ -12,6 +12,11 @@ namespace :spec do
       puts "Automatically generated fixtures removed"
     end
 
+    desc "Print the cache key for the current fixture inputs"
+    task cache_key: :load_configuration do
+      puts FixtureBuilder.configuration.cache_key
+    end
+
     desc "Build generated fixtures if they are stale"
     task build: :load_configuration do
       FixtureBuilder.configuration.build
