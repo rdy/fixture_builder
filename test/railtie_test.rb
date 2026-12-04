@@ -40,6 +40,7 @@ class RailtieTest < Test::Unit::TestCase
       assert_include task_names, "shadow_fixture_builder"
       assert_equal %w[
         spec:fixture_builder:build
+        spec:fixture_builder:cache_key
         spec:fixture_builder:clean
         spec:fixture_builder:load_configuration
         spec:fixture_builder:rebuild
