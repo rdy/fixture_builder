@@ -70,6 +70,7 @@ Usage
 =====
 
 * When running tests/specs, fixtures will build/rebuild automatically as needed
+* `rake spec:fixture_builder:cache_key` to print the fixture input fingerprint without building fixtures
 * `rake spec:fixture_builder:build` to build fixtures if they are stale
 * `rake spec:fixture_builder:clean` to delete marked FixtureBuilder output
 * `rake spec:fixture_builder:rebuild` to force a rebuild of fixtures (just a clean + build)
@@ -79,6 +80,49 @@ The `spec:fixture_builder` tasks boot the Rails environment, connect to the test
 database, and load every `{spec,test}/**/fixture_builder.rb` once. Everything in
 those files except the factories runs when the task starts, including during
 `clean`; `build` then runs the factories.
+
+### Caching fixtures in GitHub Actions
+
+Apps can use `RAILS_ENV=test bin/rails spec:fixture_builder:cache_key` to get a
+stable key for caching already-built fixtures. The key covers the FixtureBuilder
+version, configured sources (including legacy fixtures), and conventional
+`fixture_builder.rb` files. It does not depend on generated output or timestamps.
+
+Despite the `spec:` namespace, the task does not run RSpec or Minitest. It boots
+Rails and loads `{spec,test}/**/fixture_builder.rb`, not `spec_helper.rb` or
+`test_helper.rb`. Put `files_to_check` in that fixture configuration, before
+`factory`. If it requires setup from another file, list that file too. Rails
+initializers and top-level configuration code still run.
+
+For example, after setting up the test environment, restore the manifest and
+the generated YAML together. Use your configured paths; this example assumes a
+[separate generated directory](#generated-fixture-ownership) so the cache won’t
+overwrite hand-written fixtures.
+
+```yaml
+- name: Get fixture cache key
+  id: fixtures
+  env:
+    RAILS_ENV: test
+  run: |
+    key=$(bin/rails spec:fixture_builder:cache_key)
+    echo "key=$key" >> "$GITHUB_OUTPUT"
+
+- uses: actions/cache@v6
+  with:
+    key: fixtures-${{ steps.fixtures.outputs.key }}
+    path: |
+      test/generated_fixtures/*.yml
+      tmp/fixture_builder.yml
+
+- name: Build or verify fixtures
+  env:
+    RAILS_ENV: test
+  run: bin/rails spec:fixture_builder:build
+```
+
+Run `build` even on a cache hit. The input key stays the same if a generated
+file is missing or damaged, but the manifest’s output check detects it.
 
 Configuration Example
 =====================
@@ -95,8 +139,10 @@ following:
 ```ruby
 # spec/support/fixture_builder.rb 
 FixtureBuilder.configure do |fbuilder|
-  # rebuild fixtures automatically when these files change:
-  fbuilder.files_to_check += Dir["spec/factories/*.rb", "spec/support/fixture_builder.rb"]
+  # FixtureBuilder always checks fixture_builder.rb files under spec/ or test/.
+  # Listing this file explicitly is harmless.
+  # Rebuild fixtures automatically when these files change:
+  fbuilder.files_to_check += Dir["spec/factories/*.rb"]
 
   # now declare objects
   fbuilder.factory do

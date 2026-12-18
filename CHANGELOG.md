@@ -4,6 +4,11 @@
 
 ### Added
 
+- The `spec:fixture_builder:cache_key` Rake task prints the same input key that
+  builds record in the manifest, for example to cache generated fixtures in CI.
+  Builds now track conventional `fixture_builder.rb` files automatically.
+  Existing manifests rebuild once.
+
 - Choose the model for a table explicitly with `model_classes`, or opt in to
   preferring the conventionally named model with `prefer_conventional_models`,
   when scripts or backfills define their own models for an existing table.

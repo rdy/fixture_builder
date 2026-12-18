@@ -109,6 +109,20 @@ module ConfigurationTests
       assert_equal "ent", regenerated_fixture["enty"]["species"]
     end
 
+    data("missing key" => nil, "outdated key" => "0" * 64)
+    def test_rebuilds_once_when_only_the_recorded_key_is_stale(key)
+      config = FixtureBuilder.configuration
+      capture_output { config.factory {} }
+      manifest = YAML.safe_load_file(fixture_builder_file)
+      key ? manifest["cache_key"] = key : manifest.delete("cache_key")
+      File.write(fixture_builder_file, manifest.to_yaml)
+
+      builds = 0
+      capture_output { 2.times { config.factory { builds += 1 } } }
+      assert_equal 1, builds
+      assert_equal config.cache_key, YAML.safe_load_file(fixture_builder_file).fetch("cache_key")
+    end
+
     def test_fresh_manifest_returns_without_acquiring_lock
       force_fixture_generation
       builds = 0
@@ -201,7 +215,7 @@ module ConfigurationTests
         fixture_path = fixture_path("#{MagicalCreature.table_name}.yml")
         assert_equal 1, manifest["version"]
         assert_equal Digest::SHA256.file(source_path).hexdigest,
-          manifest.fetch("sources").fetch(source_path.to_s)
+          manifest.fetch("sources").fetch(source_path.relative_path_from(Rails.root.expand_path).to_s)
         assert_equal Digest::SHA256.file(fixture_path).hexdigest,
           manifest.fetch("fixtures").fetch(File.basename(fixture_path))
 

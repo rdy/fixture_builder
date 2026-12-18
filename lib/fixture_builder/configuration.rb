@@ -7,6 +7,7 @@ require "fileutils"
 require "hashdiff"
 require "tempfile"
 require "fixture_builder/generation_lock"
+require "fixture_builder/source_snapshot"
 
 module FixtureBuilder
   class Configuration
@@ -20,7 +21,7 @@ module FixtureBuilder
     attr_accessor :after_build, :legacy_fixtures, :model_name_procs, :write_empty_files,
       :prefer_conventional_models
     attr_reader :model_classes
-    attr_writer :skip_tables, :record_name_fields, :fixture_builder_file, :fixture_directory
+    attr_writer :files_to_check, :skip_tables, :record_name_fields, :fixture_builder_file, :fixture_directory
 
     SCHEMA_FILES = ["db/schema.rb", "db/development_structure.sql", "db/test_structure.sql",
       "db/production_structure.sql"].freeze
@@ -28,7 +29,6 @@ module FixtureBuilder
     def initialize(options = {})
       @namer = Namer.new(self)
       self.use_sha1_digests = options[:use_sha1_digests] if options.key?(:use_sha1_digests)
-      @file_hashes = file_hashes
       @write_empty_files = true
       @model_classes = {}
       @prefer_conventional_models = false
@@ -81,7 +81,6 @@ module FixtureBuilder
     def factory(&block)
       return @factories << block if @factories
 
-      self.files_to_check += @legacy_fixtures.to_a
       return unless rebuild_fixtures_preflight?
 
       generation_lock = GenerationLock.new(
@@ -89,9 +88,8 @@ module FixtureBuilder
         fixture_directory: fixture_directory
       )
       generation_lock.synchronize do
-        @file_hashes = file_hashes
-        locked_file_hashes = @file_hashes
-        next unless rebuild_fixtures?
+        snapshot = source_snapshot
+        next unless rebuild_fixtures?(snapshot)
 
         legacy_marker_migration = legacy_marker_manifest_on_disk?
         invalidate_config
@@ -101,8 +99,7 @@ module FixtureBuilder
           block,
           legacy_marker_migration: legacy_marker_migration
         ).generate!
-        @file_hashes = locked_file_hashes
-        write_config
+        write_config(snapshot)
       end
     end
 
@@ -159,16 +156,11 @@ module FixtureBuilder
     end
 
     def schema_definition_files
-      Dir["db/*"].each_with_object([]) do |file, result|
-        result << file if SCHEMA_FILES.include?(file)
-      end
+      Dir["db/*"].select { |file| SCHEMA_FILES.include?(file) }
     end
 
-    def files_to_check=(files)
-      @files_to_check = files
-      @file_hashes = file_hashes
-      @files_to_check # standard:disable Lint/Void
-    end
+    # A portable digest of fixture inputs; independent of any generated output.
+    def cache_key = source_snapshot.cache_key
 
     def record_name_fields
       @record_name_fields ||= %w[unique_name display_name name title username login]
@@ -211,10 +203,9 @@ module FixtureBuilder
 
     private
 
-    def file_hashes
-      files_to_check.each_with_object({}) do |filename, hash|
-        hash[filename.to_s] = file_digest(filename)
-      end
+    def source_snapshot
+      files = files_to_check + legacy_fixtures.to_a + FixtureBuilder.configuration_files
+      SourceSnapshot.new(files, root: FixtureBuilder.application_root)
     end
 
     # Digests only marked YAML, so hand-written fixtures beside generated ones
@@ -236,18 +227,19 @@ module FixtureBuilder
     end
 
     def rebuild_fixtures_preflight?
-      rebuild_fixtures?(announce: false)
+      rebuild_fixtures?(source_snapshot, announce: false)
     rescue Errno::ENOENT
       true
     end
 
     def current_manifest?(manifest)
       required_keys = %w[fixtures sources version]
-      allowed_keys = required_keys + ["generated_file_marker"]
+      allowed_keys = required_keys + %w[generated_file_marker cache_key]
       manifest.is_a?(Hash) &&
         (manifest.keys - allowed_keys).empty? &&
         required_keys.all? { |key| manifest.key?(key) } &&
         (!manifest.key?("generated_file_marker") || manifest["generated_file_marker"] == true) &&
+        (!manifest.key?("cache_key") || manifest["generated_file_marker"] == true) &&
         manifest["version"] == MANIFEST_VERSION &&
         digest_hash?(manifest["sources"]) && digest_hash?(manifest["fixtures"])
     end
@@ -272,10 +264,11 @@ module FixtureBuilder
       FileUtils.rm(fixture_builder_file) if File.exist?(fixture_builder_file)
     end
 
-    def write_config
+    def write_config(snapshot)
       manifest = {
         "version" => MANIFEST_VERSION,
-        "sources" => @file_hashes,
+        "sources" => snapshot.sources,
+        "cache_key" => snapshot.cache_key,
         "fixtures" => fixture_hashes,
         "generated_file_marker" => true
       }
@@ -293,7 +286,7 @@ module FixtureBuilder
     end
 
     # standard:disable Rails/Output
-    def rebuild_fixtures?(announce: true)
+    def rebuild_fixtures?(snapshot, announce: true)
       unless ::File.exist?(fixture_builder_file)
         if announce
           puts "=> rebuilding fixtures because fixture_builder config file #{fixture_builder_file} does not exist"
@@ -314,8 +307,11 @@ module FixtureBuilder
         return true
       end
 
-      if @file_hashes != manifest["sources"]
-        print_hash_diff("source files have changed", @file_hashes, manifest["sources"]) if announce
+      if snapshot.sources != manifest["sources"]
+        print_hash_diff("source files have changed", snapshot.sources, manifest["sources"]) if announce
+        return true
+      elsif snapshot.cache_key != manifest["cache_key"]
+        puts "=> rebuilding fixtures because the input cache key has changed" if announce
         return true
       elsif fixture_hashes != manifest["fixtures"]
         if announce

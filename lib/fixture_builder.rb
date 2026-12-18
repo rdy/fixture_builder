@@ -44,7 +44,13 @@ module FixtureBuilder
     end
 
     # @api private The configuration files load_configuration requires.
-    def configuration_files = Dir.glob(::Rails.root.join("{spec,test}/**/fixture_builder.rb").to_s)
+    def configuration_files
+      root = application_root
+      Dir.glob("{spec,test}/**/fixture_builder.rb", base: root).map { |file| root.join(file).to_s }
+    end
+
+    # @api private Use the working directory for standalone configurations.
+    def application_root = (defined?(::Rails.root) && ::Rails.root) || Pathname.pwd
   end
 
   require "fixture_builder/railtie" if defined?(::Rails::Railtie)
