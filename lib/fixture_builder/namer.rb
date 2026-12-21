@@ -37,11 +37,14 @@ module FixtureBuilder
       raise "Cannot name an object blank" if custom_name.blank?
       raise "Cannot name a blank object" if model_object.blank?
 
-      id_column = model_object.class.columns_hash["id"]
-      model_object.id = if id_column&.type == :uuid
-        ActiveRecord::FixtureSet.identify(custom_name, :uuid)
-      else
-        ActiveRecord::FixtureSet.identify(custom_name)
+      pk = model_object.class.primary_key
+      if model_object.class.composite_primary_key?
+        ActiveRecord::FixtureSet.composite_identify(custom_name, pk).each do |column, value|
+          model_object[column] = value
+        end
+      elsif pk
+        column_type = model_object.class.columns_hash[pk]&.type
+        model_object[pk] = ActiveRecord::FixtureSet.identify(custom_name, column_type)
       end
       model_object.save!
       name(custom_name, model_object)

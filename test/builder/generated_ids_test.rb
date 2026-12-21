@@ -40,6 +40,17 @@ module BuilderTests
       end
     end
 
+    with_model :CustomKeyRecord do
+      table(id: false) do |table|
+        table.integer :custom_id, null: false
+        table.string :title
+      end
+
+      model do
+        self.primary_key = "custom_id"
+      end
+    end
+
     def test_default_behavior_leaves_id_and_foreign_keys_untouched
       tables = [Author.table_name, Post.table_name]
       force_fixture_generation
@@ -125,6 +136,30 @@ module BuilderTests
       assert_equal ActiveRecord::FixtureSet.identify(:alice), loaded_comment.author_id
       assert_equal ActiveRecord::FixtureSet.identify(:intro_post), loaded_comment.commentable_id
       assert_equal Post.name, loaded_comment.commentable_type
+    end
+
+    def test_generate_ids_supports_custom_primary_key_column
+      table_name = CustomKeyRecord.table_name
+      force_fixture_generation
+      FixtureBuilder.configure do |fbuilder|
+        fbuilder.files_to_check = []
+        fbuilder.skip_tables = ActiveRecord::Base.connection.tables - [table_name]
+        fbuilder.generate_ids = true
+        fbuilder.factory do
+          name_and_save(:featured_item, CustomKeyRecord.new(title: "Featured"))
+        end
+      end
+
+      fixture = YAML.safe_load_file(fixture_path("#{table_name}.yml")).fetch("featured_item")
+      assert_false fixture.key?("custom_id")
+      assert_equal "Featured", fixture["title"]
+
+      CustomKeyRecord.delete_all
+      ActiveRecord::FixtureSet.reset_cache
+      ActiveRecord::FixtureSet.create_fixtures(fixture_directory, [table_name])
+
+      loaded = CustomKeyRecord.find(ActiveRecord::FixtureSet.identify(:featured_item))
+      assert_equal "Featured", loaded.title
     end
   end
 end

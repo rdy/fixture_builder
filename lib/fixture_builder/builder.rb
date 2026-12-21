@@ -171,7 +171,7 @@ module FixtureBuilder
     def apply_generated_ids(record, table_klass)
       record = record.dup
       primary_key = table_klass&.primary_key || "id"
-      record.delete("id") if primary_key == "id"
+      Array(primary_key).each { |column| record.delete(column) }
 
       record.keys.each do |column_name|
         next unless column_name.end_with?("_id")
