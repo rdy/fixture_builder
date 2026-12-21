@@ -113,6 +113,7 @@ module FixtureBuilder
             raise ArgumentError, "Fixture table #{table_name} contains reserved record label _fixture"
           end
 
+          record = apply_generated_ids(record, table_klass) if generate_ids
           hash.merge(label => record)
         end
         fixture_data = {"_fixture" => {"model_class" => table_klass.name}}.merge(fixture_data) if table_klass
@@ -165,6 +166,37 @@ module FixtureBuilder
 
     def fixture_file(table_name)
       fixtures_dir("#{table_name}.yml")
+    end
+
+    def apply_generated_ids(record, table_klass)
+      record = record.dup
+      primary_key = table_klass&.primary_key || "id"
+      record.delete("id") if primary_key == "id"
+
+      record.keys.each do |column_name|
+        next unless column_name.end_with?("_id")
+        next if generate_ids_excluded_column_names.include?(column_name)
+
+        value = record[column_name]
+        next if value.nil?
+
+        referenced_label = @namer.custom_name_for_id(value)
+        next unless referenced_label
+
+        association_name = column_name.delete_suffix("_id")
+        type_column_name = "#{association_name}_type"
+        polymorphic_type = record[type_column_name]
+
+        record.delete(column_name)
+        if polymorphic_type.present?
+          record.delete(type_column_name)
+          record[association_name] = "#{referenced_label} (#{polymorphic_type})"
+        else
+          record[association_name] = referenced_label
+        end
+      end
+
+      record
     end
   end
 end
