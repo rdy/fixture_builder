@@ -4,6 +4,8 @@ module FixtureBuilder
   class Namer
     include Delegations::Configuration
 
+    attr_reader :custom_names
+
     def initialize(configuration)
       @configuration = configuration
       @custom_names = {}

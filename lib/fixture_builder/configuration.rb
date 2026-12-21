@@ -17,9 +17,10 @@ module FixtureBuilder
 
     ACCESSIBLE_ATTRIBUTES = %i[select_sql delete_sql skip_tables files_to_check record_name_fields
       fixture_builder_file fixture_directory after_build legacy_fixtures model_name_procs
-      write_empty_files model_classes prefer_conventional_models].freeze
+      write_empty_files model_classes prefer_conventional_models
+      identify_by_label].freeze
     attr_accessor :after_build, :legacy_fixtures, :model_name_procs, :write_empty_files,
-      :prefer_conventional_models
+      :prefer_conventional_models, :identify_by_label
     attr_reader :model_classes
     attr_writer :files_to_check, :skip_tables, :record_name_fields, :fixture_builder_file, :fixture_directory
 
@@ -32,6 +33,7 @@ module FixtureBuilder
       @write_empty_files = true
       @model_classes = {}
       @prefer_conventional_models = false
+      @identify_by_label = false
     end
 
     # Maps table names to the model each table's fixtures use, by class or class

@@ -402,6 +402,33 @@ Tools that consume generated YAML as plain records must exclude the `_fixture`
 metadata row. FixtureBuilder reserves `_fixture` as a record label and rejects
 it during generation.
 
+### Identifying fixtures by label
+
+Set `identify_by_label = true` to emit Rails-native label-based fixtures using
+`ActiveRecord::FixtureSet.identify`:
+
+- Single-column primary keys are omitted from generated YAML so Rails derives
+  deterministic primary keys from each fixture's label on load.
+- `belongs_to` foreign keys (including polymorphic associations and custom
+  `foreign_key:` names) whose targets are known fixture records are rewritten
+  to association references (`author: alice` or `commentable: intro_post (Post)`).
+- Existing naming conventions (`@ivar`, `name`, `name_model_with`, inferred
+  labels, and `legacy_fixtures`) continue to work without changes. Non-association
+  `*_id` columns and `belongs_to` associations targeting non-primary-key columns
+  are left untouched.
+
+```ruby
+FixtureBuilder.configure do |fbuilder|
+  fbuilder.identify_by_label = true
+
+  fbuilder.factory do
+    @alice = User.create!(name: "Alice")
+    @intro_post = Post.create!(title: "Intro", author: @alice)
+    name(:intro_comment, Comment.create!(author: @alice, commentable: @intro_post, body: "Hello"))
+  end
+end
+```
+
 Sequence Collisions
 ===================
 

@@ -94,4 +94,13 @@ class ConfigurationTest < Test::Unit::TestCase
     assert_equal "#{File.expand_path(configuration.fixture_builder_file)}.lock",
       configuration.lock_path
   end
+
+  def test_identify_by_label_default_and_setter
+    configuration = FixtureBuilder::Configuration.new
+    assert_false configuration.identify_by_label
+
+    configuration.identify_by_label = true
+
+    assert_true configuration.identify_by_label
+  end
 end
