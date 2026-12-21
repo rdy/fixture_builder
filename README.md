@@ -402,33 +402,29 @@ Tools that consume generated YAML as plain records must exclude the `_fixture`
 metadata row. FixtureBuilder reserves `_fixture` as a record label and rejects
 it during generation.
 
-### Generated IDs and named foreign keys
+### Identifying fixtures by label
 
 Set `identify_by_label = true` to emit Rails-native label-based fixtures using
 `ActiveRecord::FixtureSet.identify`:
 
-- Use `name_and_save(:label, Model.new(...))` inside `factory` blocks to assign
-  the deterministic `ActiveRecord::FixtureSet.identify(:label)` primary key,
-  persist the record, and register its label.
-- When dumping YAML, `id` is omitted so Rails derives the same primary key from
-  the fixture label on load, and `*_id` foreign-key columns matching a known
-  label are rewritten to association references (`author: alice` or, for
-  polymorphic associations, `commentable: intro_post (Post)`).
-- Use `identify_by_label_excluded_column_names` for `*_id` columns that are not
-  fixture references (for example `external_account_id`).
-- Use `prepopulate_names_for_identify_by_label` to register labels from hand-written
-  fixtures so foreign keys referencing them are also rewritten to labels.
+- Single-column primary keys are omitted from generated YAML so Rails derives
+  deterministic primary keys from each fixture's label on load.
+- `belongs_to` foreign keys (including polymorphic associations and custom
+  `foreign_key:` names) whose targets are known fixture records are rewritten
+  to association references (`author: alice` or `commentable: intro_post (Post)`).
+- Existing naming conventions (`@ivar`, `name`, `name_model_with`, inferred
+  labels, and `legacy_fixtures`) continue to work without changes. Non-association
+  `*_id` columns and `belongs_to` associations targeting non-primary-key columns
+  are left untouched.
 
 ```ruby
 FixtureBuilder.configure do |fbuilder|
   fbuilder.identify_by_label = true
-  fbuilder.identify_by_label_excluded_column_names = %w[external_account_id]
 
   fbuilder.factory do
-    prepopulate_names_for_identify_by_label(%i[hand_written_org])
-    alice = name_and_save(:alice, User.new(name: "Alice"))
-    post  = name_and_save(:intro_post, Post.new(title: "Intro", author: alice))
-    name_and_save(:intro_comment, Comment.new(author: alice, commentable: post, body: "Hello"))
+    @alice = User.create!(name: "Alice")
+    @intro_post = Post.create!(title: "Intro", author: @alice)
+    name(:intro_comment, Comment.create!(author: @alice, commentable: @intro_post, body: "Hello"))
   end
 end
 ```

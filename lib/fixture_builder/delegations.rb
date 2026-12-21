@@ -16,8 +16,7 @@ module FixtureBuilder
 
     module Namer
       def self.included(base)
-        base.delegate :record_name, :populate_custom_names, :name, :name_and_save,
-          :prepopulate_names_for_identify_by_label, to: :@namer
+        base.delegate :record_name, :populate_custom_names, :name, to: :@namer
       end
     end
   end

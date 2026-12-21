@@ -112,33 +112,4 @@ class NamerTest < Test::Unit::TestCase
       assert_equal "legacy", @namer.record_name(LegacyFixture, NamerTestModel.table_name)
     end
   end
-
-  def test_name_and_save_assigns_identified_id_persists_and_registers_label
-    creature = MagicalCreature.new(name: "Alice", species: "Mermaid")
-    returned = @namer.name_and_save(:alice_mermaid, creature)
-
-    expected_id = ActiveRecord::FixtureSet.identify(:alice_mermaid)
-    assert_same creature, returned
-    assert_true creature.persisted?
-    assert_equal expected_id, creature.id
-    assert_equal "alice_mermaid", @namer.custom_name_for_id(expected_id)
-    assert_equal "alice_mermaid", @namer.record_name({"id" => expected_id}, MagicalCreature.table_name)
-  end
-
-  def test_name_and_save_raises_on_invalid_record
-    invalid_creature = MagicalCreature.new(name: "Nameless")
-
-    assert_raise(ActiveRecord::RecordInvalid) do
-      @namer.name_and_save(:invalid_creature, invalid_creature)
-    end
-  end
-
-  def test_prepopulate_names_for_identify_by_label_registers_identified_labels
-    @namer.prepopulate_names_for_identify_by_label([:hand_written_org, "another_fixture"])
-
-    assert_equal "hand_written_org",
-      @namer.custom_name_for_id(ActiveRecord::FixtureSet.identify(:hand_written_org))
-    assert_equal "another_fixture",
-      @namer.custom_name_for_id(ActiveRecord::FixtureSet.identify("another_fixture"))
-  end
 end

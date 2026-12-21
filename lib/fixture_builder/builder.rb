@@ -84,49 +84,75 @@ module FixtureBuilder
     # standard:enable Rails/Output
 
     def dump_tables
-      fixtures = tables.inject([]) do |files, table_name|
+      labels_by_record = @namer.custom_names.transform_values(&:to_s)
+      extracted_tables = []
+
+      tables.each do |table_name|
         table_klass = @models_by_table.fetch(table_name)
-        generated_names = generated_column_names(table_name)
-        rows = if table_klass
-          table_klass.unscoped do
-            table_klass.order(Array(table_klass.primary_key)).all.collect do |obj|
-              attrs = obj.attributes_before_type_cast.slice(*table_klass.column_names)
-              attrs.each do |attr_name, value|
-                column_type = table_klass.columns_hash.fetch(attr_name).type
-                next unless %i[json jsonb].include?(column_type) && value.is_a?(String)
+        rows = extract_rows(table_name, table_klass)
+        next if rows.empty? && !write_empty_files
 
-                attrs[attr_name] = JSON.parse(value)
-              end
-              attrs.except(*generated_names)
-            end
-          end
-        else
-          ActiveRecord::Base.connection.select_all(format(select_sql,
-            table: ActiveRecord::Base.connection.quote_table_name(table_name)))
-            .map { |row| row.except(*generated_names) }
-        end
-        next files if rows.empty? && !write_empty_files
-
-        fixture_data = rows.inject({}) do |hash, record|
-          label = record_name(record, table_name, table_klass&.primary_key || "id")
+        primary_key = table_klass&.primary_key || "id"
+        pk_columns = Array(primary_key)
+        labeled_rows = rows.each_with_object({}) do |record, hash|
+          label = record_name(record, table_name, primary_key)
           if label == "_fixture"
             raise ArgumentError, "Fixture table #{table_name} contains reserved record label _fixture"
           end
 
-          record = apply_identify_by_label(record, table_klass) if identify_by_label
-          hash.merge(label => record)
+          if pk_columns.all? { |column| record.key?(column) && !record[column].nil? }
+            pk_values = pk_columns.map { |column| record[column].to_s }
+            labels_by_record[[table_name, pk_values]] = label
+          end
+
+          hash[label] = record
+        end
+
+        extracted_tables << [table_name, table_klass, labeled_rows]
+      end
+
+      fixtures = extracted_tables.map do |table_name, table_klass, labeled_rows|
+        fixture_data = if identify_by_label && table_klass
+          labeled_rows.transform_values do |record|
+            apply_identify_by_label(record, table_klass, labels_by_record)
+          end
+        else
+          labeled_rows
         end
         fixture_data = {"_fixture" => {"model_class" => table_klass.name}}.merge(fixture_data) if table_klass
 
         write_fixture_file fixture_data, table_name
 
-        files + [File.basename(fixture_file(table_name))]
+        File.basename(fixture_file(table_name))
       end
+
       say "Built #{fixtures.to_sentence}"
       fixtures
     end
 
     private
+
+    def extract_rows(table_name, table_klass)
+      generated_names = generated_column_names(table_name)
+      if table_klass
+        table_klass.unscoped do
+          table_klass.order(Array(table_klass.primary_key)).all.collect do |obj|
+            attrs = obj.attributes_before_type_cast.slice(*table_klass.column_names)
+            attrs.each do |attr_name, value|
+              column_type = table_klass.columns_hash.fetch(attr_name).type
+              next unless %i[json jsonb].include?(column_type) && value.is_a?(String)
+
+              attrs[attr_name] = JSON.parse(value)
+            end
+            attrs.except(*generated_names)
+          end
+        end
+      else
+        ActiveRecord::Base.connection.select_all(format(select_sql,
+          table: ActiveRecord::Base.connection.quote_table_name(table_name)))
+          .map { |row| row.except(*generated_names) }
+      end
+    end
 
     def resolve_models_by_table
       resolver = ModelResolver.new(
@@ -168,35 +194,76 @@ module FixtureBuilder
       fixtures_dir("#{table_name}.yml")
     end
 
-    def apply_identify_by_label(record, table_klass)
+    def apply_identify_by_label(record, table_klass, labels_by_record)
       record = record.dup
-      primary_key = table_klass&.primary_key || "id"
-      Array(primary_key).each { |column| record.delete(column) }
+      primary_key = table_klass.primary_key
+      pk_columns = Array(primary_key)
+      record.delete(primary_key) if primary_key && !table_klass.composite_primary_key?
 
-      record.keys.each do |column_name|
-        next unless column_name.end_with?("_id")
-        next if identify_by_label_excluded_column_names.include?(column_name)
+      reflection_klass = sti_reflection_class(record, table_klass)
+      reflection_klass.reflect_on_all_associations(:belongs_to).each do |reflection|
+        next if reflection.foreign_key.is_a?(Array)
 
-        value = record[column_name]
-        next if value.nil?
+        fk_column = reflection.foreign_key.to_s
+        association_name = reflection.name.to_s
+        next if association_name == fk_column
+        next if pk_columns.include?(fk_column)
+        next unless record.key?(fk_column)
 
-        referenced_label = @namer.custom_name_for_id(value)
-        next unless referenced_label
+        fk_value = record[fk_column]
+        next if fk_value.nil?
 
-        association_name = column_name.delete_suffix("_id")
-        type_column_name = "#{association_name}_type"
-        polymorphic_type = record[type_column_name]
-
-        record.delete(column_name)
-        if polymorphic_type.present?
-          record.delete(type_column_name)
-          record[association_name] = "#{referenced_label} (#{polymorphic_type})"
+        if reflection.polymorphic?
+          rewrite_polymorphic_belongs_to(record, reflection, fk_column, fk_value, labels_by_record)
         else
-          record[association_name] = referenced_label
+          rewrite_belongs_to(record, reflection, fk_column, fk_value, labels_by_record)
         end
       end
 
       record
+    end
+
+    def sti_reflection_class(record, table_klass)
+      sti_type = record[table_klass.inheritance_column]
+      return table_klass if sti_type.blank?
+
+      sti_klass = sti_type.safe_constantize
+      (sti_klass && sti_klass < ActiveRecord::Base) ? sti_klass : table_klass
+    end
+
+    def rewrite_polymorphic_belongs_to(record, reflection, fk_column, fk_value, labels_by_record)
+      type_column = reflection.foreign_type.to_s
+      polymorphic_type = record[type_column]
+      return if polymorphic_type.blank?
+
+      target_klass = polymorphic_type.safe_constantize
+      return unless target_klass && target_klass < ActiveRecord::Base
+      return if target_klass.composite_primary_key?
+      if reflection.options[:primary_key] &&
+          reflection.options[:primary_key].to_s != target_klass.primary_key.to_s
+        return
+      end
+
+      referenced_label = labels_by_record[[target_klass.table_name, [fk_value.to_s]]]
+      return unless referenced_label
+
+      record.delete(fk_column)
+      record.delete(type_column)
+      record[reflection.name.to_s] = "#{referenced_label} (#{polymorphic_type})"
+    end
+
+    def rewrite_belongs_to(record, reflection, fk_column, fk_value, labels_by_record)
+      target_klass = reflection.klass
+      return if target_klass.composite_primary_key?
+      return unless reflection.association_primary_key.to_s == target_klass.primary_key.to_s
+
+      referenced_label = labels_by_record[[target_klass.table_name, [fk_value.to_s]]]
+      return unless referenced_label
+
+      record.delete(fk_column)
+      record[reflection.name.to_s] = referenced_label
+    rescue NameError
+      nil
     end
   end
 end

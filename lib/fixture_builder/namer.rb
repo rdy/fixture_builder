@@ -4,10 +4,11 @@ module FixtureBuilder
   class Namer
     include Delegations::Configuration
 
+    attr_reader :custom_names
+
     def initialize(configuration)
       @configuration = configuration
       @custom_names = {}
-      @custom_name_ids = {}
       @model_name_procs = {}
       @record_names = {}
       @row_counters = Hash.new(0)
@@ -28,37 +29,8 @@ module FixtureBuilder
         raise "Cannot set name for #{[table_name, model_object.id].inspect} object twice" if @custom_names[key]
 
         @custom_names[key] = custom_name
-        @custom_name_ids[model_object.id] = custom_name.to_s unless model_object.id.nil?
         model_object
       end
-    end
-
-    def name_and_save(custom_name, model_object)
-      raise "Cannot name an object blank" if custom_name.blank?
-      raise "Cannot name a blank object" if model_object.blank?
-
-      pk = model_object.class.primary_key
-      if model_object.class.composite_primary_key?
-        ActiveRecord::FixtureSet.composite_identify(custom_name, pk).each do |column, value|
-          model_object[column] = value
-        end
-      elsif pk
-        column_type = model_object.class.columns_hash[pk]&.type
-        model_object[pk] = ActiveRecord::FixtureSet.identify(custom_name, column_type)
-      end
-      model_object.save!
-      name(custom_name, model_object)
-      model_object
-    end
-
-    def prepopulate_names_for_identify_by_label(names)
-      Array(names).each do |custom_name|
-        @custom_name_ids[ActiveRecord::FixtureSet.identify(custom_name)] = custom_name.to_s
-      end
-    end
-
-    def custom_name_for_id(id)
-      @custom_name_ids[id]
     end
 
     def populate_custom_names(fixture_sets)
