@@ -133,8 +133,8 @@ class NamerTest < Test::Unit::TestCase
     end
   end
 
-  def test_prepopulate_names_for_generate_ids_registers_identified_labels
-    @namer.prepopulate_names_for_generate_ids([:hand_written_org, "another_fixture"])
+  def test_prepopulate_names_for_identify_by_label_registers_identified_labels
+    @namer.prepopulate_names_for_identify_by_label([:hand_written_org, "another_fixture"])
 
     assert_equal "hand_written_org",
       @namer.custom_name_for_id(ActiveRecord::FixtureSet.identify(:hand_written_org))

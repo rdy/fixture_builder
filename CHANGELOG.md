@@ -4,9 +4,9 @@
 
 ### Added
 
-- Opt-in support for Rails-native labeled fixtures (`generate_ids = true`,
-  `generate_ids_excluded_column_names`, `name_and_save`, and
-  `prepopulate_names_for_generate_ids`), omitting `id` and rewriting known
+- Opt-in support for Rails-native labeled fixtures (`identify_by_label = true`,
+  `identify_by_label_excluded_column_names`, `name_and_save`, and
+  `prepopulate_names_for_identify_by_label`), omitting primary keys and rewriting known
   `*_id` (and polymorphic `*_type`) foreign keys to fixture labels.
 
 - The `spec:fixture_builder:cache_key` Rake task prints the same input key that

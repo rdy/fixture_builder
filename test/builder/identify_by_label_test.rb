@@ -3,7 +3,7 @@
 require_relative "../test_helper"
 
 module BuilderTests
-  class GeneratedIdsTest < Test::Unit::TestCase
+  class IdentifyByLabelTest < Test::Unit::TestCase
     prepend IsolatedFixtureFilesystem
 
     with_model :Author do
@@ -69,7 +69,7 @@ module BuilderTests
       assert_false post_fixture.key?("author")
     end
 
-    def test_generate_ids_omits_id_rewrites_standard_and_polymorphic_fks_and_respects_exclusions
+    def test_identify_by_label_omits_id_rewrites_standard_and_polymorphic_fks_and_respects_exclusions
       tables = [Author.table_name, Post.table_name, Comment.table_name]
       hand_written_org_id = ActiveRecord::FixtureSet.identify(:hand_written_org)
       excluded_id = ActiveRecord::FixtureSet.identify(:alice)
@@ -78,10 +78,10 @@ module BuilderTests
       FixtureBuilder.configure do |fbuilder|
         fbuilder.files_to_check = []
         fbuilder.skip_tables = ActiveRecord::Base.connection.tables - tables
-        fbuilder.generate_ids = true
-        fbuilder.generate_ids_excluded_column_names = %w[external_account_id]
+        fbuilder.identify_by_label = true
+        fbuilder.identify_by_label_excluded_column_names = %w[external_account_id]
         fbuilder.factory do
-          prepopulate_names_for_generate_ids(%i[hand_written_org])
+          prepopulate_names_for_identify_by_label(%i[hand_written_org])
           alice = name_and_save(:alice, Author.new(name: "Alice", external_org_id: hand_written_org_id))
           post = name_and_save(:intro_post, Post.new(title: "Intro", author: alice))
           name_and_save(
@@ -138,13 +138,13 @@ module BuilderTests
       assert_equal Post.name, loaded_comment.commentable_type
     end
 
-    def test_generate_ids_supports_custom_primary_key_column
+    def test_identify_by_label_supports_custom_primary_key_column
       table_name = CustomKeyRecord.table_name
       force_fixture_generation
       FixtureBuilder.configure do |fbuilder|
         fbuilder.files_to_check = []
         fbuilder.skip_tables = ActiveRecord::Base.connection.tables - [table_name]
-        fbuilder.generate_ids = true
+        fbuilder.identify_by_label = true
         fbuilder.factory do
           name_and_save(:featured_item, CustomKeyRecord.new(title: "Featured"))
         end

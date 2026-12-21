@@ -18,10 +18,10 @@ module FixtureBuilder
     ACCESSIBLE_ATTRIBUTES = %i[select_sql delete_sql skip_tables files_to_check record_name_fields
       fixture_builder_file fixture_directory after_build legacy_fixtures model_name_procs
       write_empty_files model_classes prefer_conventional_models
-      generate_ids generate_ids_excluded_column_names].freeze
+      identify_by_label identify_by_label_excluded_column_names].freeze
     attr_accessor :after_build, :legacy_fixtures, :model_name_procs, :write_empty_files,
-      :prefer_conventional_models, :generate_ids
-    attr_reader :model_classes, :generate_ids_excluded_column_names
+      :prefer_conventional_models, :identify_by_label
+    attr_reader :model_classes, :identify_by_label_excluded_column_names
     attr_writer :files_to_check, :skip_tables, :record_name_fields, :fixture_builder_file, :fixture_directory
 
     SCHEMA_FILES = ["db/schema.rb", "db/development_structure.sql", "db/test_structure.sql",
@@ -33,12 +33,12 @@ module FixtureBuilder
       @write_empty_files = true
       @model_classes = {}
       @prefer_conventional_models = false
-      @generate_ids = false
-      @generate_ids_excluded_column_names = []
+      @identify_by_label = false
+      @identify_by_label_excluded_column_names = []
     end
 
-    def generate_ids_excluded_column_names=(column_names)
-      @generate_ids_excluded_column_names = Array(column_names).map(&:to_s)
+    def identify_by_label_excluded_column_names=(column_names)
+      @identify_by_label_excluded_column_names = Array(column_names).map(&:to_s)
     end
 
     # Maps table names to the model each table's fixtures use, by class or class

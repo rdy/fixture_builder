@@ -51,7 +51,7 @@ module FixtureBuilder
       model_object
     end
 
-    def prepopulate_names_for_generate_ids(names)
+    def prepopulate_names_for_identify_by_label(names)
       Array(names).each do |custom_name|
         @custom_name_ids[ActiveRecord::FixtureSet.identify(custom_name)] = custom_name.to_s
       end

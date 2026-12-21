@@ -95,15 +95,15 @@ class ConfigurationTest < Test::Unit::TestCase
       configuration.lock_path
   end
 
-  def test_generate_ids_defaults_and_setters
+  def test_identify_by_label_defaults_and_setters
     configuration = FixtureBuilder::Configuration.new
-    assert_false configuration.generate_ids
-    assert_equal [], configuration.generate_ids_excluded_column_names
+    assert_false configuration.identify_by_label
+    assert_equal [], configuration.identify_by_label_excluded_column_names
 
-    configuration.generate_ids = true
-    configuration.generate_ids_excluded_column_names = [:external_account_id, "stripe_id"]
+    configuration.identify_by_label = true
+    configuration.identify_by_label_excluded_column_names = [:external_account_id, "stripe_id"]
 
-    assert_true configuration.generate_ids
-    assert_equal %w[external_account_id stripe_id], configuration.generate_ids_excluded_column_names
+    assert_true configuration.identify_by_label
+    assert_equal %w[external_account_id stripe_id], configuration.identify_by_label_excluded_column_names
   end
 end

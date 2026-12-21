@@ -404,7 +404,7 @@ it during generation.
 
 ### Generated IDs and named foreign keys
 
-Set `generate_ids = true` to emit Rails-native label-based fixtures using
+Set `identify_by_label = true` to emit Rails-native label-based fixtures using
 `ActiveRecord::FixtureSet.identify`:
 
 - Use `name_and_save(:label, Model.new(...))` inside `factory` blocks to assign
@@ -414,18 +414,18 @@ Set `generate_ids = true` to emit Rails-native label-based fixtures using
   the fixture label on load, and `*_id` foreign-key columns matching a known
   label are rewritten to association references (`author: alice` or, for
   polymorphic associations, `commentable: intro_post (Post)`).
-- Use `generate_ids_excluded_column_names` for `*_id` columns that are not
+- Use `identify_by_label_excluded_column_names` for `*_id` columns that are not
   fixture references (for example `external_account_id`).
-- Use `prepopulate_names_for_generate_ids` to register labels from hand-written
+- Use `prepopulate_names_for_identify_by_label` to register labels from hand-written
   fixtures so foreign keys referencing them are also rewritten to labels.
 
 ```ruby
 FixtureBuilder.configure do |fbuilder|
-  fbuilder.generate_ids = true
-  fbuilder.generate_ids_excluded_column_names = %w[external_account_id]
+  fbuilder.identify_by_label = true
+  fbuilder.identify_by_label_excluded_column_names = %w[external_account_id]
 
   fbuilder.factory do
-    prepopulate_names_for_generate_ids(%i[hand_written_org])
+    prepopulate_names_for_identify_by_label(%i[hand_written_org])
     alice = name_and_save(:alice, User.new(name: "Alice"))
     post  = name_and_save(:intro_post, Post.new(title: "Intro", author: alice))
     name_and_save(:intro_comment, Comment.new(author: alice, commentable: post, body: "Hello"))
