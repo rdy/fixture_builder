@@ -107,10 +107,17 @@ module FixtureBuilder
         end
         next files if rows.empty? && !write_empty_files
 
+        primary_key = table_klass&.primary_key || "id"
         fixture_data = rows.inject({}) do |hash, record|
-          label = record_name(record, table_name, table_klass&.primary_key || "id")
+          label = record_name(record, table_name, primary_key)
           if label == "_fixture"
             raise ArgumentError, "Fixture table #{table_name} contains reserved record label _fixture"
+          end
+
+          if hash.key?(label)
+            ids = [hash[label], record].map { |row| row.slice(*primary_key) }
+            raise ArgumentError, "Fixture table #{table_name} contains record label #{label} twice, " \
+              "for #{ids.join(" and ")}"
           end
 
           hash.merge(label => record)

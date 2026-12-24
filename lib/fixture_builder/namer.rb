@@ -62,7 +62,7 @@ module FixtureBuilder
         inferred_record_name(record_hash, table_name)
       end
       @record_names[table_name] ||= []
-      @record_names[table_name] << name
+      @record_names[table_name] << name.to_s
       name.to_s
     end
 
@@ -78,17 +78,20 @@ module FixtureBuilder
     end
 
     def inferred_record_name(record_hash, table_name)
+      taken_names = @record_names[table_name] || []
       record_name_fields.each do |try|
         next unless (name = record_hash[try])
 
         inferred_name = name.underscore.gsub(/\W/, " ").squeeze(" ").tr(" ", "_")
-        count = 0
-        if @record_names[table_name]
-          count = @record_names[table_name].count { |name| name.to_s.starts_with?(inferred_name) }
-        end
+        count = taken_names.count { |name| name.starts_with?(inferred_name) }
+        count += 1 while count.positive? && taken_names.include?("#{inferred_name}_#{count}")
         return count.zero? ? inferred_name : "#{inferred_name}_#{count}"
       end
-      [table_name, next_row_index(table_name)].join("_")
+
+      loop do
+        inferred_name = [table_name, next_row_index(table_name)].join("_")
+        return inferred_name unless taken_names.include?(inferred_name)
+      end
     end
   end
 end
