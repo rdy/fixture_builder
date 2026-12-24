@@ -80,6 +80,22 @@ class NamerTest < Test::Unit::TestCase
     assert_equal "foo_1", @namer.record_name(hash_with_same_title, NamerTestModel.table_name)
   end
 
+  def test_inferred_record_name_skips_a_suffix_that_is_taken
+    names = ["Bob 1", "Bob", "Bob", "Bob 3", "Bob"].map do |name|
+      @namer.record_name({"name" => name}, NamerTestModel.table_name)
+    end
+
+    assert_equal %w[bob_1 bob_2 bob_3 bob_3_1 bob_4], names
+  end
+
+  def test_inferred_record_name_without_a_name_field_skips_a_taken_name
+    names = [{"name" => "Models 001"}, {}, {}].map do |hash|
+      @namer.record_name(hash, NamerTestModel.table_name)
+    end
+
+    assert_equal %w[models_001 models_002 models_003], names
+  end
+
   def test_populate_custom_names_from_current_fixture_sets
     # Earlier tests can leave this fixture set cached for another model class.
     ActiveRecord::FixtureSet.reset_cache
